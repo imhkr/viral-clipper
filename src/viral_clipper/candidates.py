@@ -1,0 +1,96 @@
+"""Deterministic candidate windows: loudness peaks expanded to sentence boundaries."""
+from statistics import median
+from typing import Dict, List
+
+MIN_LEN = 20.0
+MAX_LEN = 60.0
+MAX_CANDIDATES = 15
+VERSION = 3          # bump when window logic changes (invalidates cached candidates)
+PEAK_WINDOW = 20.0   # non-max suppression radius
+HOOK_LEAD = 22.0     # how far before a peak a window may start
+DEDUPE_IOU = 0.8     # only near-identical windows collapse
+
+
+def _zscore(series: List[float]) -> List[float]:
+    if not series:
+        return []
+    center = median(series)
+    deviations = [abs(v - center) for v in series]
+    mad = median(deviations) * 1.4826
+    return [(v - center) / max(mad, 1.0) for v in series]
+
+
+def _peaks(z: List[float], threshold: float = 1.0) -> List[float]:
+    found: List[float] = []
+    for second in range(1, len(z) - 1):
+        if z[second] < threshold or z[second] < z[second - 1] or z[second] < z[second + 1]:
+            continue
+        if found and second - found[-1] < PEAK_WINDOW:
+            continue
+        found.append(float(second))
+    return found
+
+
+def _window_for(peak: float, segments: List[dict], total: float):
+    if not segments:
+        start = max(0.0, peak - MIN_LEN / 2)
+        return start, min(total, start + MIN_LEN)
+    anchor = 0
+    for index, seg in enumerate(segments):
+        if seg["start"] <= peak:
+            anchor = index
+        else:
+            break
+    start_index = anchor
+    while start_index > 0 and segments[anchor]["start"] - segments[start_index]["start"] < HOOK_LEAD:
+        start_index -= 1
+    start = segments[start_index]["start"]
+    end = start
+    index = start_index
+    while index < len(segments):
+        end = segments[index]["end"]
+        if end - start >= MIN_LEN and end >= peak + 4:
+            break
+        index += 1
+    end = min(end, start + MAX_LEN, total)
+    if end - start < MIN_LEN:
+        end = min(total, start + MIN_LEN)
+    return start, end
+
+
+def _iou(a, b) -> float:
+    overlap = max(0.0, min(a[1], b[1]) - max(a[0], b[0]))
+    union = max(a[1], b[1]) - min(a[0], b[0])
+    return overlap / union if union > 0 else 0.0
+
+
+def build(segments: List[dict], loudness: List[float], duration: float) -> List[Dict]:
+    z = _zscore(loudness)
+    peaks = _peaks(z) or [duration / 3, duration * 2 / 3]
+
+    windows = []
+    for peak in peaks:
+        start, end = _window_for(peak, segments, duration)
+        if end - start < MIN_LEN:
+            continue
+        windows.append({"start": round(start, 2), "end": round(end, 2), "peak": peak})
+
+    windows.sort(key=lambda w: -z[int(w["peak"])] if int(w["peak"]) < len(z) else 0)
+    kept: List[Dict] = []
+    for window in windows:
+        span = (window["start"], window["end"])
+        if any(_iou(span, (k["start"], k["end"])) > DEDUPE_IOU for k in kept):
+            continue
+        kept.append(window)
+        if len(kept) >= MAX_CANDIDATES:
+            break
+
+    kept.sort(key=lambda w: w["start"])
+    for index, window in enumerate(kept, start=1):
+        window["id"] = "c%02d" % index
+        window["energy_z"] = round(z[int(window["peak"])] if int(window["peak"]) < len(z) else 0.0, 2)
+        window["text"] = " ".join(
+            s["text"] for s in segments
+            if s["start"] < window["end"] and s["end"] > window["start"]
+        ).strip()
+    return kept

@@ -1,0 +1,72 @@
+# viral-clipper
+
+Cut viral-worthy vertical clips from a YouTube video. Local CLI, Phase 1.
+
+```
+viral-clipper clip <youtube-url> [--clips 5] [--out out] [--work work]
+```
+
+Output: `out/<video_id>/clip-NN-<title>.mp4` (1080×1920, burned captions) + `report.json`
+with every clip's timestamps, rubric scores, hook line, and why it was chosen.
+
+## How it decides what is viral
+
+A three-stage funnel — nothing is a black box:
+
+1. **Local shortlist (free).** `ffmpeg` measures loudness per second (EBU R128) and silence
+   spans. Energy peaks expand to transcript sentence boundaries → up to 15 candidate windows
+   of 20–60 s.
+2. **Rubric scoring (≈$0.001/video).** Each window is scored independently by an LLM on
+   hook / standalone / emotion / payoff / quotable / pacing. Top 8 survive, at least 90 s
+   apart (adaptive for short videos).
+3. **Vision confirmation (≈$0.007/video).** Six frames per finalist decide keep/drop, whether
+   the visual matches the transcript, and whether a 9:16 crop is safe. May nudge the start ±2 s.
+
+Transcripts come from YouTube subtitles when present; otherwise audio is sent to
+`gemini-3.8-flash` (≈4¢ per 30 min, timestamps are estimates — flagged in `report.json`).
+
+## Setup
+
+```sh
+uv venv --python 3.12
+uv pip install -e ".[dev]"
+cp .env.example .env      # fill TOKENHARBOR_API_KEY
+```
+
+Requires `yt-dlp`, `ffmpeg`, `ffprobe` on PATH. This ffmpeg build does **not** need libass —
+captions are rendered with Pillow and overlaid, so any ffmpeg works.
+
+## Resumability
+
+Every stage writes to `work/<video_id>/` and records a manifest. Re-running skips finished
+stages (download, transcript, scoring, vision, render) unless inputs changed or `--refresh`.
+
+| Flag | Effect |
+|---|---|
+| `--clips N` | clips to produce (default 5) |
+| `--refresh` | re-run every stage |
+| `--no-captions` | skip subtitles entirely |
+| `--prune-source` | delete `source.mp4` after rendering |
+| `--allow-long` | allow videos over 3 hours |
+
+## Known limits
+
+- Caption fonts: Devanagari uses the system font; Pillow here lacks libraqm, so conjuncts may
+  shape imperfectly. Latin Hinglish is unaffected. Word-level karaoke captions are a later phase.
+- No word-level ASR in Phase 1; cue timing is proportional within each transcript segment.
+- Downloads are subject to YouTube's terms; clip only content you own or may reuse.
+
+## Roadmap
+
+- **Phase 2** — publish: YouTube Data API v3 upload, unlisted by default (quota: 1,600 units
+  per upload, ~6/day at the default 10k quota).
+- **Phase 3** — discovery + daemon: trending shortlist via `chart=mostPopular`, dedupe state,
+  queue, systemd unit on the free VM, disk pruning.
+
+## Tests
+
+```sh
+.venv/bin/python -m pytest -q
+```
+
+Integration tests build a synthetic video and mock the LLM, so they run offline.

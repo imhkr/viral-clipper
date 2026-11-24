@@ -1,0 +1,22 @@
+[project]
+name = "viral-clipper"
+version = "0.1.0"
+description = "Cut viral-worthy vertical clips from a YouTube video"
+requires-python = ">=3.9"
+dependencies = ["openai>=1.40", "pillow>=10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+viral-clipper = "viral_clipper.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
