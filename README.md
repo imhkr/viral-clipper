@@ -4,7 +4,14 @@ Cut viral-worthy vertical clips from a YouTube video. Local CLI, Phase 1.
 
 ```
 viral-clipper clip <youtube-url> [--clips 5] [--out out] [--work work]
+viral-clipper auto [--limit 3] [--dry-run] [--only CarryMinati]
 ```
+
+`auto` walks [`channels.txt`](channels.txt) — Hinglish/Hindi comedy, gaming and vlog channels
+(CarryMinati, TriggeredInsaan, BB Ki Vines, Ashish Chanchlani, Samay Raina, Zakir Khan,
+Techno Gamerz, Mythpat, Sourav Joshi, IShowSpeed …) — takes each channel's newest
+8–60 minute upload that hasn't been clipped yet, runs the full pipeline, and records it in
+`work/seen.json` so it is never clipped twice. No YouTube API key needed.
 
 Output: `out/<video_id>/clip-NN-<title>.mp4` (1080×1920, burned captions) + `report.json`
 with every clip's timestamps, rubric scores, hook line, and why it was chosen.
@@ -63,9 +70,9 @@ stages (download, transcript, scoring, vision, render) unless inputs changed or 
 ## Roadmap
 
 - **Phase 2** — publish: YouTube Data API v3 upload, unlisted by default (quota: 1,600 units
-  per upload, ~6/day at the default 10k quota).
-- **Phase 3** — discovery + daemon: trending shortlist via `chart=mostPopular`, dedupe state,
-  queue, systemd unit on the free VM, disk pruning.
+  per upload, ~6/day at the default 10k quota). Blocked on your OAuth client.
+- **Phase 3** — trending chart (`chart=mostPopular`) and a systemd timer on the VM. Channel
+  discovery is already here (`auto`), no API key required.
 
 ## Tests
 

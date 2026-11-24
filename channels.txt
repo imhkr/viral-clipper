@@ -1,0 +1,19 @@
+# Preferred channels for auto mode — most recent long-form upload gets clipped first.
+# Lines starting with # are ignored. Order = preference.
+#
+# Hindi / Hinglish comedy
+CarryMinati
+TriggeredInsaan
+BBKiVines
+AshishChanchlaniVines
+AmitBhadana
+ZakirKhan
+SamayRainaOfficial
+AakashGupta
+# Hinglish gaming
+TechnoGamerzOfficial
+Mythpat
+# Vlogs
+SouravJoshiArts
+# Global, heavy meme overlap with Hinglish audiences
+IShowSpeed
