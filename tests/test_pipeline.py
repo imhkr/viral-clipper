@@ -60,6 +60,7 @@ class Fakes:
     def __init__(self):
         self.score_calls = 0
         self.verify_calls = 0
+        self.title_calls = 0
         self.downloads = 0
 
     def download(self, url, vdir):
@@ -96,6 +97,7 @@ class Fakes:
         return items
 
     def titles(self, client, cfg, items, creator, video_title, ledger):
+        self.title_calls += 1
         for item in items:
             item["rubric_title"] = item.get("title")
             item["title"] = "%s — %s" % (creator or "creator", item.get("id"))
@@ -156,6 +158,7 @@ def test_resume_skips_scoring_and_verification(tmp_path):
     assert len(data["clips"]) == 2
     assert fakes.score_calls == 1, "scoring re-ran despite cached scores"
     assert fakes.verify_calls == 1, "vision re-ran despite cached verdicts"
+    assert fakes.title_calls == 1, "titles re-ran despite cache"
     assert first_clip.stat().st_mtime == mtime, "render was redone"
 
 

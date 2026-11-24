@@ -8,9 +8,9 @@ from typing import List
 TS = r"(\d{2}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})"
 CUE_RE = re.compile(TS + r"\s*-->\s*" + TS + r"(.*)")
 TAG_RE = re.compile(r"<[^>]+>")
-# YouTube auto-captions mask profanity as [ __ ]; drawing that looks like a bug
-CENSOR_RE = re.compile(r"\[\s*_+\s*\]")
-NONSPEECH_RE = re.compile(r"\[(?:music|applause|laughter|silence|cheering)\]", re.I)
+# Auto-captions use brackets only for non-speech ([ __ ] censor masks, [Music],
+# [screaming]); drawing any of them misleads the viewer.
+BRACKET_RE = re.compile(r"\[[^\]]*\]")
 
 
 def _ts(value: str) -> float:
@@ -25,8 +25,8 @@ def _ts(value: str) -> float:
 def _clean(text: str) -> str:
     text = TAG_RE.sub("", text)
     text = html.unescape(text).replace("\u200b", "")
-    text = CENSOR_RE.sub(" ", text)
-    text = NONSPEECH_RE.sub(" ", text)
+    text = BRACKET_RE.sub(" ", text)
+    text = text.replace(">>", " ").replace("\u266a", " ")
     return re.sub(r"\s+", " ", text).strip()
 
 

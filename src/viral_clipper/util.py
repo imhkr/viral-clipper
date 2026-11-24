@@ -70,6 +70,7 @@ def slugify(text: str, limit: int = 40) -> str:
     # \w excludes Devanagari vowel signs (combining marks); keep them or words break
     slug = re.sub(r"[^\w\s\-\u0900-\u097F]", "", text, flags=re.UNICODE).strip().lower()
     slug = re.sub(r"[\s_]+", "-", slug)
+    slug = re.sub(r"-{2,}", "-", slug)
     return slug[:limit].strip("-") or "clip"
 
 

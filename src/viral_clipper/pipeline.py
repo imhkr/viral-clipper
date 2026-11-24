@@ -57,7 +57,7 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
     source = vdir / "source.mp4"
 
     # transcripts — the only stage that may call a model before scoring
-    transcript_inputs = {"subtitle": meta.get("subtitle"), "captions": with_captions, "v": 2}
+    transcript_inputs = {"subtitle": meta.get("subtitle"), "captions": with_captions, "v": 4}
     if state.is_done(vdir, "transcript", transcript_inputs) and not refresh:
         segments = read_json(vdir / "transcript.json")["segments"]
     else:
@@ -121,8 +121,21 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
 
     finals = verify.final(verified, limit=getattr(opts, "clips", 5), total_duration=duration)
     titles_fn = deps.get("titles", titles.generate)
-    finals = _timed("titles", timings, titles_fn, client, cfg, finals,
-                    meta.get("uploader", ""), meta.get("title", ""), ledger)
+    titles_inputs = {"ids": [f["id"] for f in finals], "model": cfg.score_model, "v": 1}
+    if state.is_done(vdir, "titles", titles_inputs) and not refresh:
+        cached_titles = {t["id"]: t for t in read_json(vdir / "titles.json", [])}
+        for item in finals:
+            cached_title = cached_titles.get(item["id"])
+            if cached_title:
+                item["rubric_title"] = cached_title.get("rubric_title")
+                item["title"] = cached_title["title"]
+    else:
+        finals = _timed("titles", timings, titles_fn, client, cfg, finals,
+                        meta.get("uploader", ""), meta.get("title", ""), ledger)
+        write_json(vdir / "titles.json", [
+            {"id": f["id"], "title": f["title"], "rubric_title": f.get("rubric_title")}
+            for f in finals])
+        state.mark_done(vdir, "titles", titles_inputs)
 
     planned = set()
     for index, item in enumerate(finals, start=1):

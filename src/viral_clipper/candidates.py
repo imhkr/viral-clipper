@@ -5,11 +5,13 @@ from typing import Dict, List
 MIN_LEN = 20.0
 MAX_LEN = 60.0
 MAX_CANDIDATES = 15
-VERSION = 4          # bump when window logic changes (invalidates cached candidates)
+VERSION = 5          # bump when window logic changes (invalidates cached candidates)
 PEAK_WINDOW = 20.0   # non-max suppression radius
 HOOK_LEAD = 22.0     # how far before a peak a window may start
 DEDUPE_IOU = 0.8     # only near-identical windows collapse
+DEDUPE_CENTER = 20.0  # windows centred this close are the same moment
 NO_TRANSCRIPT_LEN = 30.0  # no sentence boundaries to snap to: use a longer span
+MIN_PEAKS = 8        # steady audio (gameplay, music) yields few peaks; fill a grid
 
 
 def _zscore(series: List[float]) -> List[float]:
@@ -59,6 +61,29 @@ def _window_for(peak: float, segments: List[dict], total: float):
     return start, end
 
 
+def _fill_peaks(z: List[float], peaks: List[float], duration: float) -> List[float]:
+    """Steady audio has no dynamic range: top up with a grid snapped to local maxima."""
+    if len(peaks) >= MIN_PEAKS or len(z) < 10:
+        return peaks
+    filled = list(peaks)
+    step = duration / (MIN_PEAKS + 1)
+    for index in range(1, MIN_PEAKS + 1):
+        target = index * step
+        low, high = int(max(1, target - 5)), int(min(len(z) - 1, target + 5))
+        if low >= high:
+            continue
+        best = max(range(low, high), key=lambda second: z[second])
+        if all(abs(best - existing) >= PEAK_WINDOW for existing in filled):
+            filled.append(float(best))
+    return filled
+
+
+def _same_moment(a, b) -> bool:
+    center_a = (a[0] + a[1]) / 2
+    center_b = (b[0] + b[1]) / 2
+    return abs(center_a - center_b) < DEDUPE_CENTER or _iou(a, b) > DEDUPE_IOU
+
+
 def _iou(a, b) -> float:
     overlap = max(0.0, min(a[1], b[1]) - max(a[0], b[0]))
     union = max(a[1], b[1]) - min(a[0], b[0])
@@ -67,7 +92,7 @@ def _iou(a, b) -> float:
 
 def build(segments: List[dict], loudness: List[float], duration: float) -> List[Dict]:
     z = _zscore(loudness)
-    peaks = _peaks(z) or [duration / 3, duration * 2 / 3]
+    peaks = _fill_peaks(z, _peaks(z), duration) or [duration / 3, duration * 2 / 3]
 
     windows = []
     for peak in peaks:
@@ -80,8 +105,15 @@ def build(segments: List[dict], loudness: List[float], duration: float) -> List[
     kept: List[Dict] = []
     for window in windows:
         span = (window["start"], window["end"])
-        if any(_iou(span, (k["start"], k["end"])) > DEDUPE_IOU for k in kept):
-            continue
+        if any(_same_moment(span, (k["start"], k["end"])) for k in kept):
+            # sentence snapping collapsed it onto a neighbour; try a tight window
+            centered = (max(0.0, window["peak"] - 12.0),
+                        min(duration, window["peak"] + 12.0))
+            if (centered[1] - centered[0] < MIN_LEN
+                    or any(_same_moment(centered, (k["start"], k["end"]))
+                           for k in kept)):
+                continue
+            window["start"], window["end"] = round(centered[0], 2), round(centered[1], 2)
         kept.append(window)
         if len(kept) >= MAX_CANDIDATES:
             break

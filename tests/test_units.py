@@ -30,6 +30,35 @@ def test_vtt_strips_inline_tags():
     assert cues[0]["text"] == "namaste doston"
 
 
+def test_vtt_strips_all_non_speech_brackets():
+    raw = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+[screaming] what a shot [Music] [laughs]
+"""
+    cues = transcript.parse_vtt(raw)
+    assert cues[0]["text"] == "what a shot"
+
+
+def test_vtt_strips_speaker_markers_and_music_notes():
+    raw = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+>> that was perfect \u266a
+"""
+    cues = transcript.parse_vtt(raw)
+    assert cues[0]["text"] == "that was perfect"
+
+
+def test_vtt_drops_cues_that_are_only_non_speech():
+    raw = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+[screaming]
+"""
+    assert transcript.parse_vtt(raw) == []
+
+
 def test_vtt_strips_profanity_censor_masks():
     raw = """WEBVTT
 
@@ -143,6 +172,7 @@ def test_slugify_keeps_devanagari_marks():
     assert util.slugify("तनिष्क नाम पर जबरदस्त") == "तनिष्क-नाम-पर-जबरदस्त"
     assert util.slugify("BBAGarbage: Roasts Audience!") == "bbagarbage-roasts-audience"
     assert util.slugify("!!!") == "clip"
+    assert util.slugify("Creator - Character Moment") == "creator-character-moment"
 
 
 def test_parse_tolerates_code_fences():
