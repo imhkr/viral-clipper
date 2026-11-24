@@ -30,6 +30,16 @@ def test_vtt_strips_inline_tags():
     assert cues[0]["text"] == "namaste doston"
 
 
+def test_vtt_strips_profanity_censor_masks():
+    raw = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+unnecessary [ __ ] here and [__] there
+"""
+    cues = transcript.parse_vtt(raw)
+    assert cues[0]["text"] == "unnecessary here and there"
+
+
 def test_normalize_merges_short_gaps():
     cues = [
         {"start": 0.0, "end": 1.0, "text": "ek"},
