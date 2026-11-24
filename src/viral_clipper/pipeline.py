@@ -121,7 +121,7 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
 
     finals = verify.final(verified, limit=getattr(opts, "clips", 5), total_duration=duration)
     titles_fn = deps.get("titles", titles.generate)
-    titles_inputs = {"ids": [f["id"] for f in finals], "model": cfg.score_model, "v": 1}
+    titles_inputs = {"ids": [f["id"] for f in finals], "model": cfg.score_model, "v": 2}
     if state.is_done(vdir, "titles", titles_inputs) and not refresh:
         cached_titles = {t["id"]: t for t in read_json(vdir / "titles.json", [])}
         for item in finals:
@@ -129,11 +129,15 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
             if cached_title:
                 item["rubric_title"] = cached_title.get("rubric_title")
                 item["title"] = cached_title["title"]
+                item["description"] = cached_title.get("description")
+                item["hashtags"] = cached_title.get("hashtags")
     else:
         finals = _timed("titles", timings, titles_fn, client, cfg, finals,
-                        meta.get("uploader", ""), meta.get("title", ""), ledger)
+                        meta.get("uploader", ""), meta.get("title", ""), ledger,
+                        source_url=url)
         write_json(vdir / "titles.json", [
-            {"id": f["id"], "title": f["title"], "rubric_title": f.get("rubric_title")}
+            {"id": f["id"], "title": f["title"], "rubric_title": f.get("rubric_title"),
+             "description": f.get("description"), "hashtags": f.get("hashtags")}
             for f in finals])
         state.mark_done(vdir, "titles", titles_inputs)
 
@@ -153,12 +157,15 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
             log("[render] reuse %s" % out_path.name)
         else:
             render.render_clip(source, vdir, item, segments, out_path, with_captions)
+        write_sidecar(out_path, item, url, meta)
         clip_records.append({
             "file": str(out_path),
             "start": round(item["final_start"], 2),
             "end": round(item["final_end"], 2),
             "duration": round(item["final_end"] - item["final_start"], 2),
             "title": item.get("title", ""),
+            "description": item.get("description", ""),
+            "hashtags": item.get("hashtags") or [],
             "hook_line": item.get("hook_line", ""),
             "reason": item.get("reason", ""),
             "scores": {k: item.get(k) for k in score.CRITERIA},
@@ -187,6 +194,14 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
         for leftover in vdir.glob("audio*.mp3"):
             leftover.unlink(missing_ok=True)
     return report_data
+
+
+def write_sidecar(clip_path: Path, item: dict, url: str, meta: dict) -> None:
+    tags = " ".join("#" + tag for tag in (item.get("hashtags") or []))
+    text = "Title: %s\n\nDescription:\n%s\n\nHashtags:\n%s\n\nSource: %s\nChannel: %s\n" % (
+        item.get("title", ""), item.get("description", ""), tags, url,
+        meta.get("uploader", ""))
+    clip_path.with_suffix(".txt").write_text(text, encoding="utf-8")
 
 
 def audio_probe_duration(source: Path) -> float:

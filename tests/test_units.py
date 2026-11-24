@@ -184,7 +184,12 @@ def test_parse_tolerates_code_fences():
 def test_titles_parse_and_clamp():
     from viral_clipper import titles
 
-    assert titles._parse('{"title":"Simeon \\u2014 Employee of the Month"}') == "Simeon — Employee of the Month"
-    assert titles._parse('```json\n{"title":"A"}\n```') == "A"
+    meta = titles._parse('{"title":"Simeon \\u2014 Employee","description":"d",'
+                         '"hashtags":["Comedy","#Kids","x","way-too-long-tag-name-here"]}')
+    assert meta["title"] == "Simeon — Employee"
+    assert meta["hashtags"] == ["comedy", "kids"]
+    assert meta["description"] == "d"
+    fenced = titles._parse('```json\n{"title":"A"}\n```')
+    assert fenced["title"] == "A" and fenced["hashtags"] == []
     long_title = '{"title":"%s"}' % ("x" * 120)
-    assert len(titles._parse(long_title)) == titles.MAX_LEN
+    assert len(titles._parse(long_title)["title"]) == titles.MAX_LEN

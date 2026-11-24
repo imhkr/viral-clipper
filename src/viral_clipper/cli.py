@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import config, cost, discovery, pipeline
+from . import config, cost, discovery, pipeline, runner
 from .util import fmt_ts, free_gb, log, require_binaries
 
 
@@ -37,6 +37,15 @@ def build_parser() -> argparse.ArgumentParser:
     auto.add_argument("--only", help="single channel handle, ignores the list")
     auto.add_argument("--dry-run", action="store_true", help="only show what would be clipped")
     _pipeline_args(auto)
+
+    run = sub.add_parser("run", help="pick per category, clip, stage in ready/ for upload")
+    run.add_argument("--categories", default="categories.json")
+    run.add_argument("--max-videos", type=int, default=3,
+                     help="videos to process this run (default 3)")
+    run.add_argument("--only", help="single category from categories.json")
+    run.add_argument("--ready", default="ready", help="folder for upload-ready clips")
+    run.add_argument("--out", default="out")
+    run.add_argument("--work", default="work")
     return parser
 
 
@@ -90,7 +99,7 @@ def _run_auto(args, cfg, work_root: Path, out_root: Path) -> int:
 def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command not in ("clip", "auto"):
+    if args.command not in ("clip", "auto", "run"):
         parser.print_help()
         return 2
 
@@ -104,6 +113,10 @@ def main(argv=None) -> int:
 
     if args.command == "auto":
         return _run_auto(args, cfg, work_root, out_root)
+
+    if args.command == "run":
+        runner.run_once(cfg, args)
+        return 0
 
     data = pipeline.process(cfg, args.url, work_root, out_root, args, cost.Ledger())
     _summarize(data, out_root)

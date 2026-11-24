@@ -1,0 +1,12 @@
+[Unit]
+Description=viral-clipper discovery + clipping run
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/viral-clipper
+EnvironmentFile=/opt/viral-clipper/.env
+ExecStart=/opt/viral-clipper/.venv/bin/viral-clipper run --max-videos 3 --work /opt/viral-clipper/work --out /opt/viral-clipper/out --ready /opt/viral-clipper/ready
+Nice=10
+TimeoutStartSec=10800

@@ -6,7 +6,7 @@ from typing import Dict, List
 
 from .util import log, read_json, write_json
 
-PRINT_FMT = "%(id)s\t%(duration)s\t%(title)s"
+PRINT_FMT = "%(id)s\t%(duration)s\t%(title)s\t%(view_count)s"
 
 # profiles differ in what counts as a clip-worthy video length
 PROFILE_RANGES = {
@@ -58,8 +58,14 @@ def list_channel(channel: str, fetch: int = 12) -> List[Dict]:
             duration = float(parts[1])
         except ValueError:
             continue
+        views = None
+        if len(parts) > 3 and parts[3] not in ("", "NA"):
+            try:
+                views = int(float(parts[3]))
+            except ValueError:
+                views = None
         entries.append({"channel": channel.lstrip("@"), "id": parts[0],
-                        "duration": duration, "title": parts[2]})
+                        "duration": duration, "title": parts[2], "views": views})
     return entries
 
 
@@ -83,6 +89,50 @@ def pick(channels: List[Dict], seen: Dict[str, str], limit: int = 1,
         if len(chosen) >= limit:
             break
     return chosen
+
+
+def _median(values) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        return 0.0
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return float(ordered[middle])
+    return (ordered[middle - 1] + ordered[middle]) / 2.0
+
+
+def pick_category(spec: Dict, seen: Dict[str, str], fetch: int = 15,
+                  list_fn=None):
+    """Best unseen video for a category: highest views vs the channel median."""
+    list_fn = list_fn or list_channel
+    profile = spec["profile"]
+    low, high = PROFILE_RANGES[profile]
+    low = spec.get("min_seconds", low)
+    high = spec.get("max_seconds", high)
+    keywords = [k.lower() for k in spec.get("keywords", [])]
+    candidates, channel_views = [], []
+    for handle in spec["channels"]:
+        entries = list_fn(handle, fetch=fetch)
+        channel_views += [e["views"] for e in entries if e.get("views")]
+        for entry in entries:
+            entry["channel"] = handle.lstrip("@")
+            if entry["id"] in seen:
+                continue
+            if not (low <= entry["duration"] <= high):
+                continue
+            if keywords and not any(k in entry["title"].lower() for k in keywords):
+                continue
+            candidates.append(entry)
+    if not candidates:
+        return None
+    median = _median(channel_views)
+    for entry in candidates:
+        entry["breakout"] = round(entry["views"] / median, 2) if entry.get("views") and median else 0.0
+    candidates.sort(key=lambda e: (e["breakout"], e.get("views") or 0), reverse=True)
+    best = candidates[0]
+    best["url"] = "https://youtu.be/" + best["id"]
+    best["profile"] = profile
+    return best
 
 
 def load_seen(path: Path) -> Dict[str, str]:

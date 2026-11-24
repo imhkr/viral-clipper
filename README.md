@@ -88,3 +88,23 @@ stages (download, transcript, scoring, vision, render) unless inputs changed or 
 ```
 
 Integration tests build a synthetic video and mock the LLM, so they run offline.
+
+## Deploy on a VM (optional, 24/7)
+
+```sh
+# from this Mac
+rsync -az --exclude .venv --exclude work --exclude out --exclude ready \
+  -e "ssh -i ~/.ssh/viral_clipper_nodaroo -p PORT" ./ root@HOST:/opt/viral-clipper/
+ssh -i ~/.ssh/viral_clipper_nodaroo -p PORT root@HOST bash /opt/viral-clipper/deploy/setup-nodaroo.sh
+```
+
+Then edit `/opt/viral-clipper/.env` (TokenHarbor key, Telegram bot token + channel id),
+`systemctl start viral-clipper.service`, and follow `journalctl -u viral-clipper -f`.
+The timer runs `run --max-videos 3` every 3 hours; one job at a time, disk pruned by
+`prune_ready` (newest 80 files).
+
+## Telegram delivery
+
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (channel id like `-100...`, bot must be
+channel admin). Each clip is posted with its title, description and hashtags; a summary
+message follows. Without those variables the run stays local and prints the same summary.

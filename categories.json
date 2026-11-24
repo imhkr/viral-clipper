@@ -1,0 +1,52 @@
+{
+  "kids_rhymes": {
+    "profile": "kids",
+    "channels": [
+      "CoComelon",
+      "LittleBabyBum",
+      "DBillions"
+    ],
+    "clips": 2
+  },
+  "kids_play": {
+    "profile": "kids",
+    "channels": [
+      "BabyBus",
+      "KidsDianaShow",
+      "VladandNiki"
+    ],
+    "clips": 2
+  },
+  "gta5": {
+    "profile": "general",
+    "channels": [
+      "TechnoGamerzOfficial",
+      "Mythpat"
+    ],
+    "keywords": [
+      "gta 5",
+      "gta v"
+    ],
+    "clips": 2
+  },
+  "comedy": {
+    "profile": "general",
+    "channels": [
+      "CarryMinati",
+      "TriggeredInsaan",
+      "BBKiVines"
+    ],
+    "clips": 2
+  },
+  "ecricket": {
+    "profile": "general",
+    "channels": [
+      "Shiva GouD GaminGTM"
+    ],
+    "keywords": [
+      "ecricket",
+      "e cricket"
+    ],
+    "clips": 2
+  }
+}

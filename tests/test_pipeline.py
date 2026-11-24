@@ -96,11 +96,13 @@ class Fakes:
                          "start_adjust_s": 0, "visual_note": "fake"})
         return items
 
-    def titles(self, client, cfg, items, creator, video_title, ledger):
+    def titles(self, client, cfg, items, creator, video_title, ledger, source_url=""):
         self.title_calls += 1
         for item in items:
             item["rubric_title"] = item.get("title")
             item["title"] = "%s — %s" % (creator or "creator", item.get("id"))
+            item["description"] = "desc"
+            item["hashtags"] = ["kids", "shorts"]
         return items
 
 
