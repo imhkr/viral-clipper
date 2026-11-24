@@ -20,7 +20,11 @@ A three-stage funnel — nothing is a black box:
    hook / standalone / emotion / payoff / quotable / pacing. Top 8 survive, at least 90 s
    apart (adaptive for short videos).
 3. **Vision confirmation (≈$0.007/video).** Six frames per finalist decide keep/drop, whether
-   the visual matches the transcript, and whether a 9:16 crop is safe. May nudge the start ±2 s.
+   the visual matches the transcript, whether a 9:16 crop is safe, and **who is on screen**
+   (named characters feed the title).
+4. **Titles (≈$0.001/video).** A dedicated pass writes the display title from the channel name,
+   transcript and vision subjects, so every title carries the creator **and** the character
+   (e.g. `Throneful: Franklin & Michael Employee of the Month`).
 
 Transcripts come from YouTube subtitles when present; otherwise audio is sent to
 `gemini-3.8-flash` (≈4¢ per 30 min, timestamps are estimates — flagged in `report.json`).

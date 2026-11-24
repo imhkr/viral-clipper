@@ -3,7 +3,8 @@ import hashlib
 import time
 from pathlib import Path
 
-from . import audio, candidates, captions, cost, download, render, report, score, state, transcript, verify
+from . import (audio, candidates, cost, download, render, report, score, state,
+               titles, transcript, verify)
 from .util import log, read_json, slugify, write_json
 
 
@@ -115,6 +116,9 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
         state.mark_done(vdir, "verify", verify_inputs)
 
     finals = verify.final(verified, limit=getattr(opts, "clips", 5), total_duration=duration)
+    titles_fn = deps.get("titles", titles.generate)
+    finals = _timed("titles", timings, titles_fn, client, cfg, finals,
+                    meta.get("uploader", ""), meta.get("title", ""), ledger)
 
     planned = set()
     for index, item in enumerate(finals, start=1):
@@ -144,7 +148,9 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
             "total": item.get("total"),
             "energy_z": item.get("energy_z"),
             "vision": {"keep": item.get("keep"), "visual_supports": item.get("visual_supports"),
-                       "crop_safe": item.get("crop_safe"), "note": item.get("visual_note")},
+                       "crop_safe": item.get("crop_safe"),
+                       "subjects": item.get("visual_subjects"),
+                       "note": item.get("visual_note")},
         })
 
     video_block = {"id": video_id, "url": url, "title": meta.get("title"),

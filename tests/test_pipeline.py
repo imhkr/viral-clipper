@@ -95,6 +95,12 @@ class Fakes:
                          "start_adjust_s": 0, "visual_note": "fake"})
         return items
 
+    def titles(self, client, cfg, items, creator, video_title, ledger):
+        for item in items:
+            item["rubric_title"] = item.get("title")
+            item["title"] = "%s — %s" % (creator or "creator", item.get("id"))
+        return items
+
 
 def run(tmp_path, fakes, opts=None, ledger=None):
     cfg = SimpleNamespace(score_model="qwen3.7-flash", fallback_model="x",
@@ -106,7 +112,7 @@ def run(tmp_path, fakes, opts=None, ledger=None):
         tmp_path / "work", tmp_path / "out", opts,
         ledger or cost.Ledger(),
         deps={"download": fakes.download, "score": fakes.score,
-              "verify": fakes.verify, "client": object()},
+              "verify": fakes.verify, "titles": fakes.titles, "client": object()},
     )
 
 
@@ -131,6 +137,7 @@ def test_pipeline_produces_valid_vertical_clips(tmp_path):
         assert abs(info["duration"] - record["duration"]) < 1.0
         assert 20 <= info["duration"] <= 60
     assert data["usage"]["estimated_cost"]["total_usd"] > 0
+    assert all(record["title"].startswith("tester") for record in data["clips"])
     report_path = tmp_path / "out" / "abcdefghijk" / "report.json"
     assert report_path.exists()
     report = json.loads(report_path.read_text())
@@ -178,4 +185,5 @@ def test_missing_subtitles_requires_captions_flag(tmp_path, monkeypatch):
         pipeline.process(cfg, "https://youtu.be/abcdefghijk", tmp_path / "work",
                          tmp_path / "out", opts, cost.Ledger(),
                          deps={"download": no_sub_titles, "score": fakes.score,
-                               "verify": fakes.verify, "client": Boom()})
+                               "verify": fakes.verify, "titles": fakes.titles,
+                               "client": Boom()})

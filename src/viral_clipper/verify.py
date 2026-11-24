@@ -15,12 +15,15 @@ Claim/title: {title}
 Transcript: {text}
 
 Return strict JSON only:
-{{"keep":true,"visual_supports":true,"crop_safe":true,"start_adjust_s":0,"note":"<=15 words"}}
+{{"keep":true,"visual_supports":true,"crop_safe":true,"start_adjust_s":0,
+"subjects":"names of people/characters on screen, comma separated, empty if none",
+"note":"<=15 words"}}
 
 - keep: should this become a short clip?
 - visual_supports: do the frames match what the transcript claims (not two people off-camera)?
 - crop_safe: would a centered 9:16 vertical crop keep the subject visible?
-- start_adjust_s: -2..2, shift the start if the hook lands late or early. Use 0 if unsure."""
+- start_adjust_s: -2..2, shift the start if the hook lands late or early. Use 0 if unsure.
+- subjects: name identifiable people or game/show characters (e.g. "Franklin", "Simeon"); empty string if none."""
 
 
 def extract_frames(source: Path, start: float, end: float, outdir: Path, tag: str) -> List[Path]:
@@ -74,6 +77,7 @@ def _verify_one(client, cfg, item: dict, source: Path, frame_dir: Path, ledger) 
         item["visual_supports"] = bool(data.get("visual_supports", True))
         item["crop_safe"] = bool(data.get("crop_safe", True))
         item["start_adjust_s"] = max(-2.0, min(2.0, float(data.get("start_adjust_s", 0) or 0)))
+        item["visual_subjects"] = str(data.get("subjects", ""))[:120]
         item["visual_note"] = str(data.get("note", ""))[:160]
     except Exception as exc:  # noqa: BLE001 — vision is confirmation, never a blocker
         log("[verify] %s skipped (vision error: %s) — keeping by score" % (item["id"], exc))

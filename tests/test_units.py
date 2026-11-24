@@ -149,3 +149,12 @@ def test_parse_tolerates_code_fences():
     raw = '```json\n{"id":"c01","hook":8}\n```'
     assert score._parse(raw)["id"] == "c01"
     assert score._parse('{"clips":[{"id":"c02"}]}')["id"] == "c02"
+
+
+def test_titles_parse_and_clamp():
+    from viral_clipper import titles
+
+    assert titles._parse('{"title":"Simeon \\u2014 Employee of the Month"}') == "Simeon — Employee of the Month"
+    assert titles._parse('```json\n{"title":"A"}\n```') == "A"
+    long_title = '{"title":"%s"}' % ("x" * 120)
+    assert len(titles._parse(long_title)) == titles.MAX_LEN
