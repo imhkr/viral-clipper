@@ -7,11 +7,15 @@ viral-clipper clip <youtube-url> [--clips 5] [--out out] [--work work]
 viral-clipper auto [--limit 3] [--dry-run] [--only CarryMinati]
 ```
 
-`auto` walks [`channels.txt`](channels.txt) — Hinglish/Hindi comedy, gaming and vlog channels
-(CarryMinati, TriggeredInsaan, BB Ki Vines, Ashish Chanchlani, Samay Raina, Zakir Khan,
-Techno Gamerz, Mythpat, Sourav Joshi, IShowSpeed …) — takes each channel's newest
-8–60 minute upload that hasn't been clipped yet, runs the full pipeline, and records it in
-`work/seen.json` so it is never clipped twice. No YouTube API key needed.
+`auto` walks [`channels.txt`](channels.txt) — Hinglish/Hindi comedy, gaming, vlogs and
+kids' game channels (CarryMinati, TriggeredInsaan, BB Ki Vines, Samay Raina, Zakir Khan,
+Techno Gamerz, BabyBus, Kids Diana Show, Vlad and Niki, CoComelon, D Billions …) — takes each
+channel's newest upload in range that hasn't been clipped yet, runs the full pipeline, and
+records it in `work/seen.json` so it is never clipped twice. No YouTube API key needed.
+
+Each channel line can carry a profile: `BabyBus kids`. The `kids` profile allows 1–45 minute
+videos and scores with a toddler-attention rubric (bright motion, surprise, music, repetition)
+instead of the adult hook/quotability rubric. Use `--profile kids` with `clip` or `--only`.
 
 Output: `out/<video_id>/clip-NN-<title>.mp4` (1080×1920, burned captions) + `report.json`
 with every clip's timestamps, rubric scores, hook line, and why it was chosen.
@@ -33,8 +37,10 @@ A three-stage funnel — nothing is a black box:
    transcript and vision subjects, so every title carries the creator **and** the character
    (e.g. `Throneful: Franklin & Michael Employee of the Month`).
 
-Transcripts come from YouTube subtitles when present; otherwise audio is sent to
-`gemini-3.8-flash` (≈4¢ per 30 min, timestamps are estimates — flagged in `report.json`).
+Transcripts come from YouTube subtitles. The TokenHarbor Agent Pass has no audio-capable
+model, so videos without subtitles are scored from audio energy + frames only and get **no
+burned captions** (common for music-driven kids videos). The report flags this via
+`transcript_estimated`.
 
 ## Setup
 
@@ -64,7 +70,8 @@ stages (download, transcript, scoring, vision, render) unless inputs changed or 
 
 - Caption fonts: Devanagari uses the system font; Pillow here lacks libraqm, so conjuncts may
   shape imperfectly. Latin Hinglish is unaffected. Word-level karaoke captions are a later phase.
-- No word-level ASR in Phase 1; cue timing is proportional within each transcript segment.
+- No ASR on the Agent Pass: no subs means no captions, only energy/frame scoring.
+- No word-level timing; cue timing is proportional within each transcript segment.
 - Downloads are subject to YouTube's terms; clip only content you own or may reuse.
 
 ## Roadmap

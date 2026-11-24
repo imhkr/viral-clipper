@@ -16,6 +16,8 @@ def _pipeline_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--prune-source", action="store_true",
                         help="delete the downloaded video after rendering")
     parser.add_argument("--allow-long", action="store_true", help="allow videos over 3 hours")
+    parser.add_argument("--profile", choices=["general", "kids"], default="general",
+                        help="scoring profile (kids = toddler attention rubric)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,8 +35,6 @@ def build_parser() -> argparse.ArgumentParser:
     auto.add_argument("--channels", default="channels.txt", help="channel list file")
     auto.add_argument("--limit", type=int, default=3, help="videos to process (default 3)")
     auto.add_argument("--only", help="single channel handle, ignores the list")
-    auto.add_argument("--min-minutes", type=float, default=8.0)
-    auto.add_argument("--max-minutes", type=float, default=60.0)
     auto.add_argument("--dry-run", action="store_true", help="only show what would be clipped")
     _pipeline_args(auto)
     return parser
@@ -56,30 +56,31 @@ def _summarize(data: dict, out_root: Path) -> None:
 
 
 def _run_auto(args, cfg, work_root: Path, out_root: Path) -> int:
-    channels = [args.only] if args.only else discovery.load_channels(Path(args.channels))
+    if args.only:
+        channels = [{"handle": args.only, "profile": args.profile}]
+    else:
+        channels = discovery.load_channels(Path(args.channels))
     seen_path = work_root / "seen.json"
     seen = discovery.load_seen(seen_path)
-    picks = discovery.pick(
-        channels, seen, limit=args.limit,
-        min_seconds=args.min_minutes * 60, max_seconds=args.max_minutes * 60,
-    )
+    picks = discovery.pick(channels, seen, limit=args.limit)
     if not picks:
         log("[auto] nothing eligible — every recent upload was seen or out of range")
         return 0
     for entry in picks:
-        print("%-28s %5.0fs  %s" % (entry["channel"][:28], entry["duration"],
-                                    entry["title"][:60]))
+        print("%-28s %5.0fs  %-6s %s" % (entry["channel"][:28], entry["duration"],
+                                         entry["profile"], entry["title"][:56]))
     if args.dry_run:
         return 0
 
     failures = 0
     for entry in picks:
         print("\n=== %s — %s" % (entry["channel"], entry["title"][:70]))
+        args.profile = entry["profile"]
         try:
             data = pipeline.process(cfg, entry["url"], work_root, out_root, args, cost.Ledger())
-        except SystemExit as exc:
+        except (SystemExit, Exception) as exc:  # noqa: BLE001 — one bad video must not stop the batch
             failures += 1
-            log("[auto] skipped %s: %s" % (entry["id"], exc))
+            log("[auto] skipped %s: %s" % (entry["id"], str(exc)[:300]))
             continue
         discovery.mark_seen(seen_path, entry["id"], entry["title"])
         _summarize(data, out_root)

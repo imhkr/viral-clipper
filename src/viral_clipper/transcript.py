@@ -1,12 +1,9 @@
-"""Transcript sources: yt-dlp .vtt subtitles (preferred) → Gemini audio fallback."""
-import base64
+"""Transcript source: yt-dlp .vtt subtitles, cleaned for on-screen use."""
 import html
-import json
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
-from .util import log, run
 
 TS = r"(\d{2}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})"
 CUE_RE = re.compile(TS + r"\s*-->\s*" + TS + r"(.*)")
@@ -92,64 +89,3 @@ def normalize(cues: List[dict], max_chars: int = 100, max_gap: float = 0.6) -> L
 
 def from_vtt(path: Path) -> List[dict]:
     return normalize(parse_vtt(path.read_text(encoding="utf-8", errors="replace")))
-
-
-AUDIO_PROMPT = (
-    "Transcribe this audio. It may be Hindi, English, or Hinglish (mixed). "
-    "Return strict JSON: {\"segments\":[{\"start\":<seconds from audio start>,"
-    "\"end\":<seconds>,\"text\":\"<verbatim>\"}]}. "
-    "Segment at natural sentence boundaries, 2-15 seconds each. No other keys."
-)
-
-
-def from_audio(client, model: str, source: Path, vdir: Path, ledger=None) -> List[dict]:
-    """Fallback: send audio chunks to a multimodal model. Timestamps are estimates."""
-    audio = vdir / "audio.mp3"
-    if not audio.exists():
-        log("[transcript] no subtitles — extracting audio for model transcription")
-        run(["ffmpeg", "-y", "-i", str(source), "-vn", "-ac", "1", "-ar", "16000",
-             "-b:a", "32k", str(audio)])
-    total = 0.0
-    out: List[dict] = []
-    chunk_index = 0
-    while True:
-        chunk = vdir / ("audio-chunk-%02d.mp3" % chunk_index)
-        run(
-            ["ffmpeg", "-y", "-ss", str(chunk_index * 600), "-t", "600",
-             "-i", str(audio), "-c", "copy", str(chunk)], check=False
-        )
-        if not chunk.exists() or chunk.stat().st_size < 2000:
-            break
-        payload = base64.b64encode(chunk.read_bytes()).decode()
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": AUDIO_PROMPT},
-                    {"type": "input_audio",
-                     "input_audio": {"data": payload, "format": "mp3"}},
-                ],
-            }],
-            temperature=0,
-        )
-        if ledger is not None:
-            ledger.add("transcript", model, resp.usage)
-        data = json.loads(resp.choices[0].message.content)
-        for seg in data.get("segments", []):
-            out.append({
-                "start": float(seg["start"]) + chunk_index * 600,
-                "end": float(seg["end"]) + chunk_index * 600,
-                "text": str(seg["text"]).strip(),
-                "estimated": True,
-            })
-        total += 600
-        chunk_index += 1
-        if chunk_index > 30:  # 5h hard cap; CLI already refuses >3h
-            break
-    if not out:
-        raise SystemExit(
-            "no subtitles and audio transcription returned nothing — "
-            "rerun with --no-captions or supply a video with captions"
-        )
-    return out

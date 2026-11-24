@@ -74,7 +74,7 @@ class Fakes:
         return {"title": "Test Video", "uploader": "tester", "duration": DURATION,
                 "subtitle": str(vtt)}
 
-    def score(self, client, cfg, windows, title, ledger):
+    def score(self, client, cfg, windows, title, ledger, profile="general"):
         self.score_calls += 1
         assert windows, "funnel produced no candidates"
         out = []
@@ -104,7 +104,7 @@ class Fakes:
 
 def run(tmp_path, fakes, opts=None, ledger=None):
     cfg = SimpleNamespace(score_model="qwen3.7-flash", fallback_model="x",
-                          vision_model="minimax-m3.1-flash", audio_model="gemini-3.8-flash")
+                          vision_model="minimax-m3.1-flash")
     opts = opts or SimpleNamespace(clips=2, refresh=False, no_captions=False,
                                    keep_source=True, allow_long=False)
     return pipeline.process(
@@ -159,9 +159,8 @@ def test_resume_skips_scoring_and_verification(tmp_path):
     assert first_clip.stat().st_mtime == mtime, "render was redone"
 
 
-def test_missing_subtitles_requires_captions_flag(tmp_path, monkeypatch):
+def test_no_subtitles_degrades_without_captions(tmp_path):
     fakes = Fakes()
-
     base_download = fakes.download
 
     def no_sub_titles(url, vdir):
@@ -170,20 +169,15 @@ def test_missing_subtitles_requires_captions_flag(tmp_path, monkeypatch):
         return meta
 
     cfg = SimpleNamespace(score_model="qwen3.7-flash", fallback_model="x",
-                          vision_model="minimax-m3.1-flash", audio_model="gemini-3.8-flash")
+                          vision_model="minimax-m3.1-flash")
     opts = SimpleNamespace(clips=1, refresh=False, no_captions=False,
-                           keep_source=True, allow_long=False)
+                           profile="kids", prune_source=False, allow_long=False)
 
-    class Boom:
-        class chat:
-            class completions:
-                @staticmethod
-                def create(**kwargs):
-                    raise AssertionError("must not reach the network for audio fallback")
-
-    with pytest.raises((SystemExit, AssertionError)):
-        pipeline.process(cfg, "https://youtu.be/abcdefghijk", tmp_path / "work",
-                         tmp_path / "out", opts, cost.Ledger(),
-                         deps={"download": no_sub_titles, "score": fakes.score,
-                               "verify": fakes.verify, "titles": fakes.titles,
-                               "client": Boom()})
+    data = pipeline.process(cfg, "https://youtu.be/abcdefghijk", tmp_path / "work",
+                            tmp_path / "out", opts, cost.Ledger(),
+                            deps={"download": no_sub_titles, "score": fakes.score,
+                                  "verify": fakes.verify, "titles": fakes.titles,
+                                  "client": object()})
+    assert data["clips"], "expected at least one clip without captions"
+    assert data["video"]["transcript_estimated"] is False
+    assert data["video"]["profile"] == "kids"

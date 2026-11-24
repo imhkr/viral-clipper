@@ -57,16 +57,17 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
     source = vdir / "source.mp4"
 
     # transcripts — the only stage that may call a model before scoring
-    transcript_inputs = {"subtitle": meta.get("subtitle"), "captions": with_captions}
+    transcript_inputs = {"subtitle": meta.get("subtitle"), "captions": with_captions, "v": 2}
     if state.is_done(vdir, "transcript", transcript_inputs) and not refresh:
         segments = read_json(vdir / "transcript.json")["segments"]
     else:
-        if not with_captions:
+        if not with_captions or not meta.get("subtitle"):
             segments = []
-        elif meta.get("subtitle"):
-            segments = transcript.from_vtt(Path(meta["subtitle"]))
+            if with_captions:
+                log("[transcript] no subtitles — continuing without captions; "
+                    "scoring uses audio energy + frames only")
         else:
-            segments = transcript.from_audio(client, cfg.audio_model, source, vdir, ledger)
+            segments = transcript.from_vtt(Path(meta["subtitle"]))
         write_json(vdir / "transcript.json", {"segments": segments})
         state.mark_done(vdir, "transcript", transcript_inputs,
                         meta={"count": len(segments),
@@ -95,12 +96,15 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
         state.mark_done(vdir, "candidates", cand_inputs, meta={"count": len(cands)})
     log("[candidates] %d windows" % len(cands))
 
-    score_inputs = {"candidates": len(cands), "model": cfg.score_model}
+    score_inputs = {"windows": hashlib.sha1(
+        ",".join("%s:%.1f" % (c["id"], c["start"]) for c in cands).encode()).hexdigest()[:16],
+        "model": cfg.score_model, "profile": getattr(opts, "profile", "general")}
     if state.is_done(vdir, "score", score_inputs) and not refresh:
         scored = read_json(vdir / "scores.json")
     else:
         scored = _timed("score", timings, score_fn,
-                        client, cfg, cands, meta.get("title", ""), ledger)
+                        client, cfg, cands, meta.get("title", ""), ledger,
+                        profile=getattr(opts, "profile", "general"))
         write_json(vdir / "scores.json", scored)
         state.mark_done(vdir, "score", score_inputs, meta={"count": len(scored)})
     selected = score.select(scored, limit=8,
@@ -155,6 +159,7 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
 
     video_block = {"id": video_id, "url": url, "title": meta.get("title"),
                    "uploader": meta.get("uploader"), "duration": round(duration, 1),
+                   "profile": getattr(opts, "profile", "general"),
                    "transcript_estimated": any(s.get("estimated") for s in segments),
                    "candidates": len(cands), "scored": len(scored)}
     report_data = report.build(video_block, clip_records, ledger, timings)

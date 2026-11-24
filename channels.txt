@@ -1,4 +1,5 @@
 # Preferred channels for auto mode — most recent long-form upload gets clipped first.
+# Format: <handle> [profile]   profile: general (default) | kids
 # Lines starting with # are ignored. Order = preference.
 #
 # Hindi / Hinglish comedy
@@ -15,5 +16,13 @@ TechnoGamerzOfficial
 Mythpat
 # Vlogs
 SouravJoshiArts
+# Kids / baby games — short attention spans, bright action, no dialogue needed
+BabyBus kids
+BabyBusGames kids
+KidsDianaShow kids
+VladandNiki kids
+DBillions kids
+CoComelon kids
+LittleBabyBum kids
 # Global, heavy meme overlap with Hinglish audiences
 IShowSpeed

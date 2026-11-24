@@ -31,7 +31,6 @@ class Config:
     score_model: str
     fallback_model: str
     vision_model: str
-    audio_model: str
 
     def client(self):
         from openai import OpenAI
@@ -50,5 +49,4 @@ def load(repo_root: Optional[Path] = None) -> Config:
         score_model=os.environ.get("SCORE_MODEL", "qwen3.7-flash"),
         fallback_model=os.environ.get("FALLBACK_MODEL", "deepseek-v4.1-flash-1017"),
         vision_model=os.environ.get("VISION_MODEL", "minimax-m3.1-flash"),
-        audio_model=os.environ.get("AUDIO_MODEL", "gemini-3.8-flash"),
     )

@@ -5,10 +5,11 @@ from typing import Dict, List
 MIN_LEN = 20.0
 MAX_LEN = 60.0
 MAX_CANDIDATES = 15
-VERSION = 3          # bump when window logic changes (invalidates cached candidates)
+VERSION = 4          # bump when window logic changes (invalidates cached candidates)
 PEAK_WINDOW = 20.0   # non-max suppression radius
 HOOK_LEAD = 22.0     # how far before a peak a window may start
 DEDUPE_IOU = 0.8     # only near-identical windows collapse
+NO_TRANSCRIPT_LEN = 30.0  # no sentence boundaries to snap to: use a longer span
 
 
 def _zscore(series: List[float]) -> List[float]:
@@ -33,8 +34,8 @@ def _peaks(z: List[float], threshold: float = 1.0) -> List[float]:
 
 def _window_for(peak: float, segments: List[dict], total: float):
     if not segments:
-        start = max(0.0, peak - MIN_LEN / 2)
-        return start, min(total, start + MIN_LEN)
+        start = max(0.0, peak - NO_TRANSCRIPT_LEN / 2)
+        return start, min(total, start + NO_TRANSCRIPT_LEN)
     anchor = 0
     for index, seg in enumerate(segments):
         if seg["start"] <= peak:
