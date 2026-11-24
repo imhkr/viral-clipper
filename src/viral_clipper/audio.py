@@ -1,16 +1,11 @@
 """Cheap local signals: per-second loudness (PCM RMS) and silence spans."""
 import math
-import re
 import subprocess
 from array import array
 from pathlib import Path
 from typing import List, Tuple
 
-from .util import run
-
 SAMPLE_RATE = 8000
-SILENCE_START_RE = re.compile(r"silence_start:\s*([\d.]+)")
-SILENCE_END_RE = re.compile(r"silence_end:\s*([\d.]+)")
 
 
 def per_second_loudness(source: Path, duration: float) -> List[float]:
@@ -41,18 +36,19 @@ def per_second_loudness(source: Path, duration: float) -> List[float]:
     return series[:target] + [min(series or [-60.0])] * max(0, target - len(series))
 
 
-def silences(source: Path) -> List[Tuple[float, float]]:
-    out = run([
-        "ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
-        "-af", "silencedetect=noise=-35dB:d=0.8", "-f", "null", "-",
-    ])
-    spans, start = [], None
-    for line in out.splitlines():
-        match = SILENCE_START_RE.search(line)
-        if match:
-            start = float(match.group(1))
-        match = SILENCE_END_RE.search(line)
-        if match and start is not None:
-            spans.append((start, float(match.group(1))))
+def silences(series: List[float], threshold: float = -35.0,
+             min_len: float = 0.8) -> List[Tuple[float, float]]:
+    """Silence spans derived from the loudness series — no second decode pass."""
+    spans: List[Tuple[float, float]] = []
+    start = None
+    for second, level in enumerate(series):
+        quiet = level < threshold
+        if quiet and start is None:
+            start = float(second)
+        elif not quiet and start is not None:
+            if second - start >= min_len:
+                spans.append((start, float(second)))
             start = None
+    if start is not None and len(series) - start >= min_len:
+        spans.append((start, float(len(series))))
     return spans

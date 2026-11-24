@@ -36,6 +36,7 @@ def _attempt(url: str, vdir: Path, extra=None) -> None:
     cmd = [
         "yt-dlp", "--no-playlist", "--no-progress", "--retries", "3",
         "--ignore-errors",  # a failed subtitle track must not kill the run
+        "--concurrent-fragments", "4",  # YouTube throttles per connection
         "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
         "--merge-output-format", "mp4",
         "--write-info-json", "--write-subs", "--write-auto-subs",

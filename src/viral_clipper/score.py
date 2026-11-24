@@ -51,17 +51,22 @@ def _parse(raw: str) -> dict:
 
 
 def _create(client, model: str, messages, temperature: float = 0.2):
+    def call(**kwargs):
+        return client.chat.completions.create(
+            model=model, messages=messages, temperature=temperature, **kwargs)
+
     try:
-        return client.chat.completions.create(
-            model=model, messages=messages, temperature=temperature,
-            response_format={"type": "json_object"},
-        )
-    except Exception as exc:  # gateway may not support response_format
-        if "response_format" not in str(exc) and "json_object" not in str(exc):
+        response = call(max_tokens=400, response_format={"type": "json_object"})
+    except Exception as exc:  # gateway may not support response_format / max_tokens
+        if "response_format" in str(exc) or "json_object" in str(exc):
+            response = call(max_tokens=400)
+        else:
             raise
-        return client.chat.completions.create(
-            model=model, messages=messages, temperature=temperature
-        )
+    content = (response.choices[0].message.content or "").strip()
+    if not content and response.choices[0].finish_reason == "length":
+        # reasoning model consumed the budget; retry uncapped
+        response = call()
+    return response
 
 
 def _score_one(client, cfg, window: dict, video_title: str, ledger) -> dict:
@@ -102,7 +107,7 @@ def _score_one(client, cfg, window: dict, video_title: str, ledger) -> dict:
 def score_windows(client, cfg, windows: List[dict], video_title: str, ledger) -> List[dict]:
     if not windows:
         return []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         futures = [pool.submit(_score_one, client, cfg, w, video_title, ledger) for w in windows]
         results = [f.result() for f in futures]
     return sorted(results, key=lambda r: -r["total"])

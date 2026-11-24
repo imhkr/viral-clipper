@@ -76,10 +76,7 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
     if state.is_done(vdir, "audio", audio_inputs) and not refresh:
         audio_data = read_json(vdir / "audio.json")
     else:
-        audio_data = _timed("audio_analysis", timings, lambda: {
-            "loudness": audio.per_second_loudness(source, duration),
-            "silences": audio.silences(source),
-        })
+        audio_data = _timed("audio_analysis", timings, lambda: _analyze_audio(source, duration))
         write_json(vdir / "audio.json", audio_data)
         state.mark_done(vdir, "audio", audio_inputs)
 
@@ -118,6 +115,14 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
         state.mark_done(vdir, "verify", verify_inputs)
 
     finals = verify.final(verified, limit=getattr(opts, "clips", 5), total_duration=duration)
+
+    planned = set()
+    for index, item in enumerate(finals, start=1):
+        planned.add("clip-%02d-%s.mp4" % (index, slugify(item.get("title") or item["id"])))
+    odir.mkdir(parents=True, exist_ok=True)
+    for stale in odir.glob("*.mp4"):
+        if stale.name not in planned:
+            stale.unlink()
 
     clip_records = []
     for index, item in enumerate(finals, start=1):
@@ -163,3 +168,8 @@ def process(cfg, url: str, work_root: Path, out_root: Path, opts, ledger=None, d
 def audio_probe_duration(source: Path) -> float:
     from .util import probe as ffprobe
     return ffprobe(source)["duration"]
+
+
+def _analyze_audio(source: Path, duration: float) -> dict:
+    loudness = audio.per_second_loudness(source, duration)
+    return {"loudness": loudness, "silences": audio.silences(loudness)}
